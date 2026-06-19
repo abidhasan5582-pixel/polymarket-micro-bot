@@ -1,0 +1,19 @@
+markets:
+  - polymarket_id: ""
+    question: ""
+    keywords: []
+    direction: "YES"
+
+# Example entries (uncomment and customize):
+# - polymarket_id: "abc123"
+#   question: "Will the Fed cut rates in September?"
+#   keywords: ["fed", "federal reserve", "interest rates", "rate cut", "powell"]
+#   direction: "YES"
+# - polymarket_id: "def456"
+#   question: "Will Bitcoin hit $70k by Friday?"
+#   keywords: ["bitcoin", "btc", "crypto rally", "etf"]
+#   direction: "YES"
+# - polymarket_id: "ghi789"
+#   question: "Will FDA approve the drug by June?"
+#   keywords: ["fda", "approval", "drug", "phase 3", "clinical trial"]
+#   direction: "YES"

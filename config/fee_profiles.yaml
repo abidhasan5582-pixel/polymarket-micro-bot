@@ -1,0 +1,15 @@
+default:
+  fee_per_share_buy: 0.02
+  fee_per_share_sell: 0.02
+  fee_per_share_resolve: 0.00
+  maker_discount: 1.0
+  min_fee_per_order: 0.05
+  max_fee_per_order: 5.0
+
+maker:
+  fee_per_share_buy: 0.00
+  fee_per_share_sell: 0.00
+  fee_per_share_resolve: 0.00
+  maker_discount: 1.0
+  min_fee_per_order: 0.00
+  max_fee_per_order: 0.00

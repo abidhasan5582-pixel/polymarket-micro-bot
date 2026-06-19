@@ -1,0 +1,67 @@
+mode:
+  demo: true  # Set to false to enable live execution
+
+bankroll:
+  starting_capital: 30.0
+
+polymarket:
+  api_key: ""
+  private_key: ""
+  chain_id: 137  # Polygon mainnet
+  base_url: "https://clob.polymarket.com"
+
+fees:
+  fee_per_share_buy: 0.02
+  fee_per_share_sell: 0.02
+  fee_per_share_resolve: 0.00
+  maker_discount: 1.0
+  min_fee_per_order: 0.05
+  max_fee_per_order: 5.0
+
+risk:
+  max_position_size: 5.0
+  max_total_exposure: 20.0
+  max_daily_drawdown: 3.0
+  max_daily_fee_spend: 0.50
+  max_consecutive_losses: 3
+  min_liquidity: 500.0
+  price_lower_bound: 0.10
+  price_upper_bound: 0.90
+  pre_resolution_exit_hours: 48
+
+dashboard:
+  host: "0.0.0.0"
+  port: 8080
+
+telegram:
+  bot_token: ""
+  allowed_ids: []
+
+strategies:
+  enabled:
+    - value
+    - mean_reversion
+    - momentum
+    - maker_spread_capture
+    - news_spike_sniper
+    - whale_absorption
+  value:
+    min_edge_multiplier: 2.0
+  mean_reversion:
+    window: 20
+    deviation_threshold: 2.0
+  momentum:
+    fast_window: 5
+    slow_window: 20
+  maker_spread_capture:
+    min_spread_cents: 3.0
+    max_position_age_seconds: 300
+  news_spike_sniper:
+    news_api_key: ""
+    keyword_mapping: "config/keywords.yaml"
+    max_slippage_allowed_cents: 5.0
+    auto_exit_seconds: 45
+  whale_absorption:
+    min_whale_size_usd: 50.0
+    absorption_timeout_seconds: 10
+    min_rebound_edge_cents: 4.0

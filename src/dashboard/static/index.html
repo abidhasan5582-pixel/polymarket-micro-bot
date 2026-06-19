@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Polymarket $30 Bot</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+<style>
+  body { background: #0f172a; color: #e2e8f0; font-family: 'Courier New', monospace; }
+  .stat-card { background: #1e293b; border: 1px solid #334155; border-radius: 0.5rem; padding: 1rem; }
+  .stat-label { color: #94a3b8; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; }
+  .stat-value { font-size: 1.5rem; font-weight: 700; margin-top: 0.25rem; }
+  .text-green { color: #22c55e; }
+  .text-red { color: #ef4444; }
+  .text-yellow { color: #eab308; }
+  .text-dim { color: #64748b; }
+  .log-entry { padding: 0.25rem 0; border-bottom: 1px solid #1e293b; font-size: 0.8rem; }
+  .log-warn { border-left: 3px solid #eab308; padding-left: 0.5rem; }
+  .log-error { border-left: 3px solid #ef4444; padding-left: 0.5rem; }
+  .log-trade { border-left: 3px solid #22c55e; padding-left: 0.5rem; }
+  table th { text-align: left; padding: 0.5rem; font-size: 0.7rem; text-transform: uppercase; color: #94a3b8; border-bottom: 1px solid #334155; }
+  table td { padding: 0.5rem; font-size: 0.85rem; border-bottom: 1px solid #1e293b; }
+  .badge { padding: 0.15rem 0.5rem; border-radius: 9999px; font-size: 0.7rem; font-weight: 600; }
+  .badge-green { background: #166534; color: #22c55e; }
+  .badge-red { background: #7f1d1d; color: #ef4444; }
+  .badge-yellow { background: #713f12; color: #eab308; }
+  .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 50; }
+  .modal-overlay.active { display: flex; align-items: center; justify-content: center; }
+  .modal-content { background: #1e293b; border: 1px solid #334155; border-radius: 0.75rem; padding: 1.5rem; max-width: 32rem; width: 90%; }
+</style>
+</head>
+<body>
+<div class="max-w-7xl mx-auto p-4 space-y-4">
+
+  <div id="modal" class="modal-overlay">
+    <div class="modal-content">
+      <h3 class="text-lg font-bold mb-2" id="modal-title">Alert</h3>
+      <p class="text-sm text-dim mb-4" id="modal-body"></p>
+      <button onclick="closeModal()" class="px-4 py-2 bg-slate-600 rounded hover:bg-slate-500 text-sm">Dismiss</button>
+    </div>
+  </div>
+
+  <div class="flex items-center justify-between bg-slate-800 rounded-lg p-4 border border-slate-700">
+    <div>
+      <span class="text-yellow font-bold text-sm bg-yellow-900/30 px-3 py-1 rounded-full">DEMO MODE (Real Data)</span>
+    </div>
+    <div class="flex gap-6 text-sm">
+      <div>
+        <span class="text-dim">Bankroll:</span>
+        <span id="bankroll" class="font-bold text-lg text-green ml-1">$30.00</span>
+      </div>
+      <div>
+        <span class="text-dim">Gross P&L:</span>
+        <span id="gross-pnl" class="font-bold text-lg ml-1">$0.00</span>
+      </div>
+      <div>
+        <span class="text-dim">Fees:</span>
+        <span id="fees" class="font-bold text-lg text-yellow ml-1">$0.00</span>
+      </div>
+      <div>
+        <span class="text-dim">Net P&L:</span>
+        <span id="net-pnl" class="font-bold text-lg ml-1">$0.00</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-2 md:grid-cols-5 gap-4">
+    <div class="stat-card">
+      <div class="stat-label">Open Positions</div>
+      <div class="stat-value" id="open-positions">0</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Win Rate</div>
+      <div class="stat-value" id="win-rate">0%</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Fee Eff.</div>
+      <div class="stat-value" id="avg-fee">$0.00</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Circuit Breaker</div>
+      <div class="stat-value" id="circuit-status">Armed</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Scanner (Pass/Total)</div>
+      <div class="stat-value" id="scanner-count">0/0</div>
+      <div class="text-dim text-xs mt-1" id="scanner-time"></div>
+    </div>
+  </div>
+
+  <div class="stat-card">
+    <canvas id="equity-chart" height="80"></canvas>
+  </div>
+
+  <div class="stat-card">
+    <div class="stat-label mb-2">Scanner Results</div>
+    <div id="scanner-markets">
+      <div class="text-dim text-sm">Waiting for scan...</div>
+    </div>
+  </div>
+
+  <div class="stat-card overflow-x-auto">
+    <table class="w-full" id="positions-table">
+      <thead>
+        <tr>
+          <th>Market</th>
+          <th>Side</th>
+          <th>Entry</th>
+          <th>Current</th>
+          <th>Breakeven</th>
+          <th>Unrealized</th>
+          <th>Net P&L</th>
+        </tr>
+      </thead>
+      <tbody id="positions-body">
+        <tr><td colspan="6" class="text-dim text-center">No open positions</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="stat-card overflow-x-auto">
+    <div class="flex justify-between items-center mb-2">
+      <span class="stat-label">Trade History</span>
+    </div>
+    <table class="w-full" id="history-table">
+      <thead>
+        <tr>
+          <th>Time</th>
+          <th>Market</th>
+          <th>Side</th>
+          <th>Entry</th>
+          <th>Exit</th>
+          <th>Gross</th>
+          <th>Fees</th>
+          <th>Net</th>
+        </tr>
+      </thead>
+      <tbody id="history-body">
+      </tbody>
+    </table>
+    <div id="log-container" class="mt-2 max-h-40 overflow-y-auto">
+    </div>
+  </div>
+
+</div>
+
+<script>
+const ws = new WebSocket(`ws://${location.host}/ws`);
+let equityChart = null;
+
+ws.onmessage = function(event) {
+  const msg = JSON.parse(event.data);
+  handleMessage(msg);
+};
+
+ws.onopen = function() {
+  addLog('connected', 'Dashboard connected');
+};
+
+ws.onclose = function() {
+  addLog('error', 'Connection lost. Reconnecting...');
+  setTimeout(() => location.reload(), 5000);
+};
+
+function handleMessage(msg) {
+  if (msg.state) updateDashboard(msg.state);
+  if (msg.type === 'new_trade') {
+    addLog('trade', `Trade opened: ${msg.data?.position?.market_question || 'unknown'}`);
+  } else if (msg.type === 'close_trade') {
+    addLog('trade', `Trade closed: ${msg.data?.reason || 'unknown reason'}`);
+  } else if (msg.type === 'fee_alert') {
+    addLog('warn', `Fee alert: ${msg.data?.message || ''}`);
+  } else if (msg.type === 'circuit_breaker') {
+    addLog('error', `Circuit breaker: ${msg.data?.reason || 'triggered'}`);
+    showModal('Circuit Breaker Triggered', msg.data?.reason || 'Trading halted');
+  } else if (msg.type === 'scan_update') {
+    addLog('trade', `Scan: ${msg.state?.scanner?.passing_fee_filter || 0}/${msg.state?.scanner?.total_scanned || 0} markets passed fee filter`);
+  } else if (msg.type === 'unrealized_update') {
+    updatePositions(msg.data?.open_positions || []);
+  }
+}
+
+function updateDashboard(state) {
+  const p = state.portfolio || {};
+  const cb = state.circuit_breaker || {};
+
+  document.getElementById('bankroll').textContent = `$${p.total_equity?.toFixed(2) || '0.00'}`;
+  document.getElementById('open-positions').textContent = p.open_position_count || 0;
+
+  const grossPnl = p.total_gross_pnl || 0;
+  const netPnl = p.total_net_pnl || 0;
+  const fees = p.total_fees_paid || 0;
+
+  const grossEl = document.getElementById('gross-pnl');
+  grossEl.textContent = `${grossPnl >= 0 ? '+' : ''}$${grossPnl.toFixed(2)}`;
+  grossEl.className = `font-bold text-lg ml-1 ${grossPnl >= 0 ? 'text-green' : 'text-red'}`;
+
+  const netEl = document.getElementById('net-pnl');
+  netEl.textContent = `${netPnl >= 0 ? '+' : ''}$${netPnl.toFixed(2)}`;
+  netEl.className = `font-bold text-lg ml-1 ${netPnl >= 0 ? 'text-green' : 'text-red'}`;
+
+  document.getElementById('fees').textContent = `$${fees.toFixed(2)}`;
+  document.getElementById('win-rate').textContent = `${(p.win_rate || 0).toFixed(1)}%`;
+
+  const feeRatio = grossPnl !== 0 ? (1 - (fees / Math.abs(grossPnl))) : 1;
+  document.getElementById('avg-fee').textContent = `${(Math.max(0, feeRatio) * 100).toFixed(1)}%`;
+
+  const cbEl = document.getElementById('circuit-status');
+  if (cb.is_tripped) {
+    cbEl.textContent = 'Tripped';
+    cbEl.className = 'stat-value text-red';
+  } else {
+    cbEl.textContent = 'Armed';
+    cbEl.className = 'stat-value text-green';
+  }
+
+  updateScanner(state.scanner);
+  updatePositions(state.open_positions || []);
+  updateHistory(state.closed_positions || []);
+  updateChart(state.equity_series || []);
+}
+
+function updateScanner(scanner) {
+  if (!scanner) return;
+  document.getElementById('scanner-count').textContent = `${scanner.passing_fee_filter || 0}/${scanner.total_scanned || 0}`;
+  const timeEl = document.getElementById('scanner-time');
+  if (scanner.last_scan_time) {
+    const t = new Date(scanner.last_scan_time).toLocaleTimeString();
+    timeEl.textContent = `Last: ${t} (${scanner.pages_fetched || 0} pages)`;
+  }
+  const container = document.getElementById('scanner-markets');
+  const mkts = scanner.scanned_markets || [];
+  if (!mkts.length) {
+    container.innerHTML = '<div class="text-dim text-sm">No markets scanned yet</div>';
+    return;
+  }
+  container.innerHTML = mkts.map(m => `
+    <div class="flex justify-between items-center py-1 border-b border-slate-700/50 text-sm">
+      <span class="truncate max-w-xs">${m.question || '?'}</span>
+      <span class="text-dim text-xs">${m.prices ? m.prices.map(p => p.toFixed(4)).join(' / ') : ''}</span>
+      <span class="text-dim text-xs">spread: ${m.spread?.toFixed(4) || '0'}</span>
+      <span class="badge ${m.passes_fee ? 'badge-green' : 'badge-yellow'}">${m.passes_fee ? 'PASS' : 'FEE'}</span>
+    </div>
+  `).join('');
+}
+
+function updatePositions(positions) {
+  const tbody = document.getElementById('positions-body');
+  if (!positions.length) {
+    tbody.innerHTML = '<tr><td colspan="7" class="text-dim text-center">No open positions</td></tr>';
+    return;
+  }
+  tbody.innerHTML = positions.map(p => {
+    const unrealizedPnl = p.unrealized_pnl || 0;
+    const netPnl = -(p.entry_fee || 0);
+    const unrealizedColor = unrealizedPnl >= 0 ? 'text-green' : 'text-red';
+    const netColor = netPnl >= 0 ? 'text-green' : 'text-red';
+    return `<tr>
+      <td class="max-w-xs truncate">${p.market_question || p.market_id}</td>
+      <td><span class="badge ${p.side === 'YES' ? 'badge-green' : 'badge-red'}">${p.side}</span></td>
+      <td>$${p.entry_price?.toFixed(4)}</td>
+      <td class="text-dim">$${(p.entry_price || 0)?.toFixed(4)}</td>
+      <td>$${p.breakeven_price?.toFixed(4)}</td>
+      <td class="${unrealizedColor}">${unrealizedPnl >= 0 ? '+' : ''}$${unrealizedPnl.toFixed(2)}</td>
+      <td class="${netColor}">${netPnl >= 0 ? '+' : ''}$${netPnl.toFixed(2)}</td>
+    </tr>`;
+  }).join('');
+}
+
+function updateHistory(closed) {
+  const tbody = document.getElementById('history-body');
+  if (!closed.length) {
+    tbody.innerHTML = '<tr><td colspan="8" class="text-dim text-center">No closed trades</td></tr>';
+    return;
+  }
+  const recent = closed.slice(-20).reverse();
+  tbody.innerHTML = recent.map(p => {
+    const gross = p.gross_pnl != null ? p.gross_pnl : (p.shares * (p.exit_price || p.entry_price || 0) - (p.cost_basis || 0));
+    const fees = (p.exit_fee || 0) + (p.entry_fee || 0);
+    const net = p.net_pnl != null ? p.net_pnl : (gross - fees);
+    const feeEatsProfit = gross > 0 && net <= 0;
+    const rowClass = feeEatsProfit ? 'style="background: rgba(239,68,68,0.1)"' : '';
+    return `<tr ${rowClass}>
+      <td class="text-dim text-xs">${p.entry_time ? new Date(p.entry_time).toLocaleTimeString() : ''}</td>
+      <td class="max-w-xs truncate">${p.market_question || p.market_id}</td>
+      <td><span class="badge ${p.side === 'YES' ? 'badge-green' : 'badge-red'}">${p.side}</span></td>
+      <td>$${p.entry_price?.toFixed(4)}</td>
+      <td>$${(p.exit_price || p.entry_price)?.toFixed(4)}</td>
+      <td class="${gross >= 0 ? 'text-green' : 'text-red'}">${gross >= 0 ? '+' : ''}$${gross.toFixed(2)}</td>
+      <td class="text-yellow">-$${fees.toFixed(2)}</td>
+      <td class="${net >= 0 ? 'text-green' : 'text-red'} font-bold">${net >= 0 ? '+' : ''}$${net.toFixed(2)}</td>
+    </tr>`;
+  }).join('');
+}
+
+function updateChart(series) {
+  const canvas = document.getElementById('equity-chart');
+  if (!series || !series.length) return;
+  const labels = series.map(s => new Date(s.timestamp).toLocaleTimeString());
+  const values = series.map(s => s.equity);
+  const startVal = values.length > 0 ? values[0] : 30;
+  const zeroFee = values.map(() => startVal);
+
+  if (equityChart) {
+    equityChart.data.labels = labels;
+    equityChart.data.datasets[0].data = values;
+    equityChart.data.datasets[1].data = zeroFee;
+    equityChart.update('none');
+    return;
+  }
+
+  const ctx = canvas.getContext('2d');
+  equityChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: labels,
+      datasets: [
+        {
+          label: 'Equity',
+          data: values,
+          borderColor: '#22c55e',
+          backgroundColor: 'rgba(34,197,94,0.1)',
+          fill: true,
+          tension: 0.3,
+          pointRadius: 1,
+        },
+        {
+          label: 'Zero-Fee Baseline',
+          data: zeroFee,
+          borderColor: '#64748b',
+          borderDash: [5, 5],
+          pointRadius: 0,
+          fill: false,
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { labels: { color: '#94a3b8', font: { size: 10 } } }
+      },
+      scales: {
+        x: { ticks: { color: '#64748b', font: { size: 9 } }, grid: { color: '#1e293b' } },
+        y: { ticks: { color: '#64748b', font: { size: 9 }, callback: v => '$' + v.toFixed(0) }, grid: { color: '#1e293b' } }
+      }
+    }
+  });
+}
+
+function addLog(type, message) {
+  const container = document.getElementById('log-container');
+  const entry = document.createElement('div');
+  entry.className = `log-entry log-${type}`;
+  const time = new Date().toLocaleTimeString();
+  entry.textContent = `[${time}] ${message}`;
+  container.prepend(entry);
+  if (container.children.length > 100) container.lastChild.remove();
+}
+
+function showModal(title, body) {
+  document.getElementById('modal-title').textContent = title;
+  document.getElementById('modal-body').textContent = body;
+  document.getElementById('modal').classList.add('active');
+}
+
+function closeModal() {
+  document.getElementById('modal').classList.remove('active');
+}
+</script>
+</body>
+</html>
