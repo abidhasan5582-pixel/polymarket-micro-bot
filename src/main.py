@@ -212,7 +212,7 @@ class BotOrchestrator:
                 self.broadcaster.update_scan(
                     total=len(markets),
                     passing=len(markets),
-                    pages=5,
+                    pages=self.market_scanner.last_pages_fetched,
                     markets=scan_markets_list,
                 )
                 await self.broadcaster.broadcast_scan()

@@ -40,11 +40,13 @@ class MicroMarketScanner:
         self.price_lower = settings.price_lower_bound
         self.price_upper = settings.price_upper_bound
         self.min_liquidity = settings.min_liquidity
+        self.last_pages_fetched: int = 0
 
-    async def get_markets(self, max_pages: int = 5) -> list[ScannedMarket]:
+    async def get_markets(self, max_pages: int | None = None) -> list[ScannedMarket]:
         scanned: list[ScannedMarket] = []
         cursor: str | None = None
         pages_fetched = 0
+        max_pages = max_pages or self.settings.scanner_max_pages
 
         while pages_fetched < max_pages:
             resp = await self.client.fetch_markets(
@@ -81,6 +83,8 @@ class MicroMarketScanner:
             pages_fetched += 1
             if not cursor:
                 break
+
+        self.last_pages_fetched = pages_fetched
 
         logger.info(
             "market_scan_complete",

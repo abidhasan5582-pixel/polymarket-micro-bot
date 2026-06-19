@@ -29,6 +29,9 @@ risk:
   price_upper_bound: 0.90
   pre_resolution_exit_hours: 48
 
+scanner:
+  max_pages: 15
+
 dashboard:
   host: "0.0.0.0"
   port: 8080

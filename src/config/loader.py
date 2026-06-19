@@ -38,6 +38,9 @@ class Settings(BaseSettings):
     min_fee_per_order: float = 0.05
     max_fee_per_order: float = 5.0
 
+    # Scanner
+    scanner_max_pages: int = 5
+
     # Risk
     max_position_size: float = 5.0
     max_total_exposure: float = 20.0
